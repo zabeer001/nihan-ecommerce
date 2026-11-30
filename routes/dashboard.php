@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', [DashBoardController::class, 'dashboard']);
+Route::get('/delivery-charges', fn () => Inertia::render('backend/pages/settings/SettingsPage', ['deliveryOnly' => true]));
 Route::get('/settings', fn () => Inertia::render('backend/pages/settings/SettingsPage'));
 Route::get('/{section}', function (string $section) {
     return Inertia::render('backend/pages/catalog/ManagementPage', ['section' => $section]);

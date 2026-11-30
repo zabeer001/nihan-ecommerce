@@ -15,6 +15,7 @@ return [
         'orders.view', 'orders.create', 'orders.update',
         'homepage.manage',
         'storefront.manage',
+        'delivery.manage',
         'roles.manage',
     ],
 ];

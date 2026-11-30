@@ -3,18 +3,51 @@
 namespace App\Services\Orders;
 
 use App\Models\Variant;
+use App\Models\StorefrontSetting;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Database\Eloquent\Collection;
 
 class StorefrontQuote
 {
-    public function deliveryCents(): int
+    public function deliveryOptions(bool $includeInactive = false): array
     {
+        $configured = StorefrontSetting::find(1)?->delivery_options;
+        if ($configured !== null) {
+            return array_values(array_filter($configured, fn ($option) => $includeInactive || $option['active']));
+        }
         $fee = filter_var(config('storefront.delivery_cents'), FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 0, 'max_range' => 100000000],
         ]);
-        abort_if($fee === false, 503, 'Online checkout is temporarily unavailable.');
+        if ($fee === false) return [];
+        return [['id' => '00000000-0000-4000-8000-000000000001', 'name' => 'Standard delivery', 'charge_cents' => $fee, 'active' => true]];
+    }
 
-        return $fee;
+    public function deliverySelection(?string $id = null, bool $required = false): array
+    {
+        $options = $this->deliveryOptions();
+        abort_if(! $options, 503, 'Delivery is currently unavailable. Please contact the store.');
+        if ($id === null && $required && StorefrontSetting::find(1)?->delivery_options !== null) {
+            throw ValidationException::withMessages(['delivery_option_id' => 'Select a delivery area.']);
+        }
+        if ($id === null) return $options[0];
+        foreach ($options as $option) {
+            if ($option['id'] === $id) return $option;
+        }
+        throw ValidationException::withMessages(['delivery_option_id' => 'This delivery option is no longer available. Select another area.']);
+    }
+
+    public function deliveryCents(): int
+    {
+        return $this->deliverySelection()['charge_cents'];
+    }
+
+    public function withDeliveryOptions(array $quote, array $option): array
+    {
+        return $quote + [
+            'delivery_options' => $this->deliveryOptions(),
+            'delivery_option_id' => $option['id'],
+            'delivery_option_name' => $option['name'],
+        ];
     }
 
     public function variants(array $items, bool $lock = false): Collection

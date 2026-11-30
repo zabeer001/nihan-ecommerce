@@ -28,6 +28,7 @@ const menuItems = [
     { label: 'Customers', href: '/dashboard/customers', icon: UsersRound, permissions: ['customers.view', 'customers.create'] },
     { label: 'Users', href: '/dashboard/users', icon: UsersRound, permissions: ['roles.manage'] },
     { label: 'Roles', href: '/dashboard/roles', icon: Settings, permissions: ['roles.manage'] },
+    { label: 'Delivery charges', href: '/dashboard/delivery-charges', icon: Truck, permissions: ['delivery.manage'] },
     { label: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
 

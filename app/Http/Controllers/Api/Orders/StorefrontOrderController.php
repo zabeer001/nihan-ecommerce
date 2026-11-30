@@ -23,17 +23,18 @@ class StorefrontOrderController extends Controller
 
     public function quote(Request $request, StorefrontQuote $quotes): JsonResponse
     {
-        $data = $request->validate(self::ITEM_RULES + ['items.*' => 'required|array:variant_id,quantity']);
+        $data = $request->validate(self::ITEM_RULES + ['items.*' => 'required|array:variant_id,quantity', 'delivery_option_id' => 'nullable|uuid']);
         $items = $data['items'];
 
-        $delivery = $quotes->deliveryCents();
+        $option = $quotes->deliverySelection(isset($data['delivery_option_id']) ? strtolower($data['delivery_option_id']) : null);
+        $delivery = $option['charge_cents'];
         $variants = $quotes->variants($items);
         $variants->loadMissing([
             'images' => fn ($images) => $images->reorder('primary', 'desc')->orderBy('position')->orderBy('id')->limit(1),
             'product.images' => fn ($images) => $images->limit(1),
         ]);
 
-        return response()->json($quotes->quote($items, $variants, $delivery))
+        return response()->json($quotes->withDeliveryOptions($quotes->quote($items, $variants, $delivery), $option))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -43,6 +44,7 @@ class StorefrontOrderController extends Controller
             'items.*' => 'required|array:variant_id,quantity,price_cents',
             'items.*.price_cents' => 'required|integer|min:0',
             'delivery_cents' => 'required|integer|min:0|max:100000000',
+            'delivery_option_id' => 'nullable|uuid',
             'submission_key' => 'required|uuid',
             'tracking_secret' => self::TRACKING_RULE,
             'customer_name' => 'required|string|max:255',
@@ -54,6 +56,7 @@ class StorefrontOrderController extends Controller
         unset($data['tracking_secret']);
         $data['submission_key'] = strtolower($data['submission_key']);
         $data['delivery_cents'] = (int) $data['delivery_cents'];
+        if (isset($data['delivery_option_id'])) $data['delivery_option_id'] = strtolower($data['delivery_option_id']);
         $data['items'] = collect($data['items'])->map(fn ($item) => [
             'variant_id' => (int) $item['variant_id'],
             'quantity' => (int) $item['quantity'],
@@ -87,6 +90,7 @@ class StorefrontOrderController extends Controller
             'status' => $history->last()['status'] ?? $order->status,
             'subtotal_cents' => $order->subtotal_cents,
             'delivery_cents' => $order->delivery_cents,
+            'delivery_option_name' => $order->delivery_option_name,
             'total_cents' => $order->total_cents,
             'history' => $history,
         ])->header('Cache-Control', 'private, no-store');

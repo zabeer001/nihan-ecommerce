@@ -86,7 +86,7 @@ export default function ProductFormPage({ productId = null }) {
         hasVariants,
         savedWithVariants: hasVariants,
       } : {
-        name: '', slug: '', description: '', category_ids: [], status: 'active',
+        name: '', slug: '', short_description: '', description: '', category_ids: [], status: 'active',
         product_code: '', brand: '', model: '', color: '', unit: '', product_type: 'physical', tracking_type: 'quantity',
         variants: [newVariant()], gallery: readGallery(), hasVariants: false, savedWithVariants: false,
       });

@@ -72,10 +72,13 @@ class OrderWorkflowService
                 ]);
                 $items = $data['items'];
                 $variants = $this->storefrontQuote->variants($items, lock: true);
-                $delivery = $trackingHash === null ? $data['delivery_cents'] : $this->storefrontQuote->deliveryCents();
+                $option = $trackingHash === null ? null : $this->storefrontQuote->deliverySelection($data['delivery_option_id'] ?? null, required: true);
+                $delivery = $option === null ? $data['delivery_cents'] : $option['charge_cents'];
                 $quote = $this->storefrontQuote->quote($items, $variants, $delivery);
 
                 if ($trackingHash !== null) {
+                    $quote = $this->storefrontQuote->withDeliveryOptions($quote, $option);
+                    $order->update(['delivery_option_id' => $option['id'], 'delivery_option_name' => $option['name']]);
                     $expectedPrices = array_column($items, 'price_cents');
                     $currentPrices = array_column($quote['items'], 'price_cents');
                     if (! $quote['available'] || $delivery !== $data['delivery_cents'] || $currentPrices !== $expectedPrices) {

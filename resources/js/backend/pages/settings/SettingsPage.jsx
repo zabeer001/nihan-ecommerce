@@ -1,3 +1,4 @@
+import DeliveryChargesSettings from './DeliveryChargesSettings';
 import { useEffect, useState } from 'react';
 import { usePermissions } from '../../layouts/PermissionsContext';
 import { request, Field, input } from '../catalog/catalogUi';
@@ -8,7 +9,7 @@ function errorMessage(error) {
     return Object.values(error.validationErrors || {}).flat().join(' ') || error.message;
 }
 
-export default function SettingsPage() {
+export default function SettingsPage({ deliveryOnly = false }) {
     const { can, loading } = usePermissions();
     const manageStorefront = can('storefront.manage');
     const [settings, setSettings] = useState(null);
@@ -50,8 +51,10 @@ export default function SettingsPage() {
     }
 
     if (loading) return <p role="status">Loading settings…</p>;
+    if (deliveryOnly) return <div className="space-y-6 max-w-4xl"><h1 className="text-3xl font-bold">Delivery charges</h1>{can('delivery.manage') ? <DeliveryChargesSettings /> : <p role="alert">You do not have permission to manage delivery charges.</p>}</div>;
     return <div className="space-y-6 max-w-4xl">
         <h1 className="text-3xl font-bold">Settings</h1>
+        <DeliveryChargesSettings />
         <form onSubmit={changePassword} className="rounded-box border border-base-300 bg-base-100 p-6 space-y-4">
             <h2 className="text-xl font-bold">Change your password</h2>
             {passwordError && <p role="alert" className="alert alert-error">{passwordError}</p>}

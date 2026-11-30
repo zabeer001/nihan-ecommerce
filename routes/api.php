@@ -45,6 +45,8 @@ Route::prefix('storefront')->middleware('throttle:120,1')->group(function () {
 });
 
 Route::prefix('admin')->middleware(['auth:api', 'active_account'])->group(function () {
+    Route::get('settings/delivery', [SettingsController::class, 'delivery'])->middleware('permission:delivery.manage');
+    Route::put('settings/delivery', [SettingsController::class, 'updateDelivery'])->middleware('permission:delivery.manage');
     Route::put('settings/password', [SettingsController::class, 'password'])->middleware('throttle:5,1');
     Route::get('settings/storefront', [SettingsController::class, 'show'])->middleware('permission:storefront.manage');
     Route::put('settings/storefront', [SettingsController::class, 'update'])->middleware('permission:storefront.manage');

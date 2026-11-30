@@ -69,6 +69,7 @@ class StorefrontProductController extends Controller
         return response()->json(['data' => [
             'slug' => $product->slug,
             'name' => $product->name,
+            'short_description' => $product->short_description,
             'description' => $product->description,
             'meta_title' => $product->meta_title,
             'meta_description' => $product->meta_description,

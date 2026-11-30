@@ -2,6 +2,7 @@ import { Field, input } from '../catalogUi';
 import CategorySelect from './CategorySelect';
 import ProductVariantsForm from './ProductVariantsForm';
 import ProductGalleryForm from './ProductGalleryForm';
+import RichTextEditor from '../../../shared/RichText';
 
 export default function ProductDetailsForm({ form, categories, change, save, galleryError, busy }) {
   return <form onSubmit={save} className="space-y-6">
@@ -27,7 +28,8 @@ export default function ProductDetailsForm({ form, categories, change, save, gal
     </section>
     <ProductVariantsForm form={form} change={change} galleryError={galleryError} />
     <section className="rounded-box border border-base-300 bg-base-100 p-6 space-y-5">
-      <Field label="Description"><textarea className="textarea textarea-bordered min-h-40 w-full" value={form.description || ''} onChange={event => change('description', event.target.value)} /></Field>
+      <RichTextEditor label="Short description" compact value={form.short_description || ''} onChange={value => change('short_description', value)} />
+      <RichTextEditor label="Description" value={form.description || ''} onChange={value => change('description', value)} />
       <ProductGalleryForm title={form.hasVariants ? 'Shared product photos' : 'Product photos'}
         gallery={form.gallery} error={galleryError('gallery')} change={gallery => change('gallery', gallery)} />
     </section>

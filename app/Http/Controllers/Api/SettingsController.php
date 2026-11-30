@@ -39,6 +39,28 @@ class SettingsController extends Controller
         return $this->show();
     }
 
+    public function delivery(\App\Services\Orders\StorefrontQuote $quotes): JsonResponse
+    {
+        return $this->successResponse($quotes->deliveryOptions(includeInactive: true));
+    }
+
+    public function updateDelivery(Request $request, \App\Services\Orders\StorefrontQuote $quotes): JsonResponse
+    {
+        $data = $request->validate([
+            'options' => 'present|array|list|max:50',
+            'options.*' => 'required|array:id,name,charge_cents,active',
+            'options.*.id' => 'required|uuid|distinct',
+            'options.*.name' => 'required|string|max:100',
+            'options.*.charge_cents' => 'required|integer|min:0|max:100000000',
+            'options.*.active' => 'required|boolean',
+        ]);
+        StorefrontSetting::updateOrCreate(['id' => 1], ['delivery_options' => array_map(fn ($option) => [
+            'id' => strtolower($option['id']), 'name' => trim($option['name']),
+            'charge_cents' => (int) $option['charge_cents'], 'active' => (bool) $option['active'],
+        ], $data['options'])]);
+        return $this->delivery($quotes);
+    }
+
     public function password(Request $request): JsonResponse
     {
         $data = $request->validate([

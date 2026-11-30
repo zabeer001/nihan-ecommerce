@@ -1,3 +1,4 @@
+import { RichText } from '../../../shared/RichText';
 import { useEffect, useRef } from 'react';
 import { money } from '../catalogUi';
 
@@ -26,7 +27,8 @@ export default function ProductShowModal({ detail, close }) {
           ['Brand', product.brand], ['Model', product.model], ['Color', product.color], ['Unit', product.unit],
         ].map(([label, value]) => <div key={label}><dt className="text-sm opacity-60">{label}</dt><dd>{value || '—'}</dd></div>)}
       </dl>
-      {product.description && <div><h3 className="font-semibold">Description</h3><p className="whitespace-pre-wrap">{product.description}</p></div>}
+      {product.short_description && <div><h3 className="font-semibold">Short description</h3><RichText value={product.short_description} /></div>}
+      {product.description && <div><h3 className="font-semibold">Description</h3><RichText value={product.description} /></div>}
       {images.length > 0 && <div className="flex flex-wrap gap-3">{images.map(image => <img key={image.id} src={image.url} alt={product.name} className="h-28 w-28 rounded-box object-contain" />)}</div>}
       <div className="overflow-x-auto">
         <table className="table"><caption className="text-left text-lg font-semibold mb-2">SKU &amp; variants</caption>

@@ -107,6 +107,7 @@ trait HandlesProduct
             'variants.*.dealer_price_cents' => 'nullable|integer|min:0|max:100000000',
             'variants.*.corporate_price_cents' => 'nullable|integer|min:0|max:100000000',
             'variants.*.active' => 'required|boolean',
+            'short_description' => 'nullable|string',
             'description' => 'nullable|string',
             'meta_title' => 'nullable|string|max:255',
             'meta_description' => 'nullable|string|max:1000',
