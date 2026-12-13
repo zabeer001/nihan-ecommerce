@@ -7,13 +7,22 @@ use App\Http\Controllers\Api\Orders\Services\OrderShowService;
 use App\Http\Controllers\Api\Orders\Services\OrderStatusService;
 use App\Http\Controllers\Api\Orders\Services\OrderStoreService;
 use App\Http\Controllers\Api\Orders\Services\OrderUpdateService;
+use App\Http\Controllers\Api\Orders\Services\OrderWorkflowService;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class OrderController extends Controller
 {
+    public function destroy(OrderWorkflowService $service, Request $request, int $id): Response
+    {
+        $service->delete($id, $request->user()->id);
+
+        return response()->noContent();
+    }
+
     public function orders(Request $request, OrderIndexService $service): LengthAwarePaginator
     {
         return $service->handle($request);

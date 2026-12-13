@@ -7,6 +7,7 @@ use Inertia\Inertia;
 Route::get('/', [DashBoardController::class, 'dashboard']);
 Route::get('/delivery-charges', fn () => Inertia::render('backend/pages/settings/SettingsPage', ['deliveryOnly' => true]));
 Route::get('/settings', fn () => Inertia::render('backend/pages/settings/SettingsPage'));
+Route::get('/our-story', fn () => Inertia::render('backend/pages/content/OurStoryPage'));
 Route::get('/{section}', function (string $section) {
     return Inertia::render('backend/pages/catalog/ManagementPage', ['section' => $section]);
 })->whereIn('section', ['categories', 'products', 'inventory', 'orders']);

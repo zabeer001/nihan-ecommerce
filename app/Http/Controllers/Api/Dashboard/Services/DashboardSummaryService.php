@@ -33,6 +33,7 @@ class DashboardSummaryService
         $sales = DB::table('orders')->joinSub($deliveries, 'deliveries', function ($join) {
             $join->on('orders.id', '=', 'deliveries.order_id');
         })->where('orders.status', 'Delivered')
+            ->whereNull('orders.deleted_at')
             ->where('delivered_at', '>=', $start)->where('delivered_at', '<', $end)
             ->selectRaw('SUBSTR(delivered_at, 1, 7) as month, SUM(orders.total_cents) as total')
             ->groupByRaw('SUBSTR(delivered_at, 1, 7)')->pluck('total', 'month');

@@ -1,4 +1,5 @@
 import DeliveryChargesSettings from './DeliveryChargesSettings';
+import LinksSettings from './LinksSettings';
 import { useEffect, useState } from 'react';
 import { usePermissions } from '../../layouts/PermissionsContext';
 import { request, Field, input } from '../catalog/catalogUi';
@@ -55,6 +56,7 @@ export default function SettingsPage({ deliveryOnly = false }) {
     return <div className="space-y-6 max-w-4xl">
         <h1 className="text-3xl font-bold">Settings</h1>
         <DeliveryChargesSettings />
+        {manageStorefront && <LinksSettings />}
         <form onSubmit={changePassword} className="rounded-box border border-base-300 bg-base-100 p-6 space-y-4">
             <h2 className="text-xl font-bold">Change your password</h2>
             {passwordError && <p role="alert" className="alert alert-error">{passwordError}</p>}

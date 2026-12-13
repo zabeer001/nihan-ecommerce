@@ -170,7 +170,7 @@ export default function ManagementPage({
                     }
                     window.location.assign(`/dashboard/categories/${row.id}/edit`);
                   }}>Edit</button>}
-{canDelete && ['categories', 'products'].includes(section) && <button type="button" className="btn btn-sm btn-error btn-outline" onClick={() => {
+{canDelete && ['categories', 'products', 'orders'].includes(section) && <button type="button" className="btn btn-sm btn-error btn-outline" onClick={() => {
                     setError('');
                     setDeleteTarget(row);
                   }}>Delete</button>}
@@ -205,13 +205,13 @@ export default function ManagementPage({
  {canView && history && <StockHistory history={history} run={run} setHistory={setHistory} />}
  
  </fieldset>
-    {deleteTarget && ['categories', 'products'].includes(section) && canDelete && <DeleteCatalogModal
-      item={deleteTarget} kind={section === 'products' ? 'product' : 'category'} busy={busy} error={error}
+    {deleteTarget && ['categories', 'products', 'orders'].includes(section) && canDelete && <DeleteCatalogModal
+      item={deleteTarget} kind={section === 'orders' ? 'order' : section === 'products' ? 'product' : 'category'} busy={busy} error={error}
       onClose={() => { if (!busy) setDeleteTarget(null); }}
       onConfirm={() => run(async () => {
         await request(`${section}/${deleteTarget.id}`, { method: 'DELETE' });
         setDeleteTarget(null);
-        setNotice(section === 'products' ? 'Product deleted. Existing orders and stock history are preserved.' : 'Category deleted.');
+        setNotice(section === 'orders' ? `Order #${deleteTarget.id} deleted.` : section === 'products' ? 'Product deleted. Existing orders and stock history are preserved.' : 'Category deleted.');
         if (rows.length === 1 && page > 1) setPage(page - 1);
         else await load();
       })} />}

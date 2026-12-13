@@ -52,6 +52,8 @@ Pending → Confirmed → Processing → Shipped → Delivered
 
 Orders can be cancelled before delivery. Delivered and Cancelled are terminal states. Order items cannot be edited after creation; cancel and create a replacement order when corrections are needed.
 
+Order deletion requires the `orders.delete` RBAC permission and confirmation. Deleted orders are hidden from lists, tracking, and dashboard totals while their order and inventory history is retained. Deleting active orders cancels them and returns reserved stock; deleting delivered or cancelled orders does not change stock. Admin and superadmin roles receive this permission by default; other roles can be granted it through Roles.
+
 Set `STOREFRONT_DELIVERY_CENTS` to the flat delivery fee in BDT minor units to enable online checkout. A value of `0` enables free delivery. Leave it unset to keep new online orders disabled while preserving existing tracking links and staff orders.
 
 ### Authentication
@@ -251,6 +253,14 @@ docker compose stop
 - **Session already expired:** sign in again. New sessions automatically refresh within the configured refresh window.
 
 Existing data should be updated with additive migrations. The category-pivot migration preserves existing assignments, but its rollback deliberately requires a database backup because reverting to a single category would lose relationships.
+
+## Our Story editor
+
+Open **Our Story** in the admin sidebar. Users with `storefront.manage` can edit the heading, opening quote, story, SEO fields, and Published checkbox, with a preview before saving.
+
+Page content uses no database table. Until the first save, Laravel reads the existing story from `resources/content/our-story.json`. Admin saves go to `storage/app/content/our-story.json` using an atomic file replacement and a lock. A version check rejects edits made against an outdated copy. Corrupt files produce an error rather than silently resetting content.
+
+Keep `storage/app/content/` writable by the Laravel process, preserve it across deployments, and include `our-story.json` in storage backups. The public API is `GET /api/storefront/our-story`; unpublished content returns 404. The Next.js storefront fetches fresh content on each request.
 
 ## Current scope
 

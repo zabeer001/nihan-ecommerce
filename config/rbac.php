@@ -12,7 +12,7 @@ return [
         'categories.view', 'categories.create', 'categories.update', 'categories.delete',
         'products.view', 'products.create', 'products.update', 'products.delete',
         'inventory.view', 'inventory.update',
-        'orders.view', 'orders.create', 'orders.update',
+        'orders.view', 'orders.create', 'orders.update', 'orders.delete',
         'homepage.manage',
         'storefront.manage',
         'delivery.manage',

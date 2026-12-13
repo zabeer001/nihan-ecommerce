@@ -13,6 +13,8 @@ use App\Http\Controllers\Api\Product\ProductReviewController;
 use App\Http\Controllers\Api\Product\StorefrontProductController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SettingsController;
+use App\Http\Controllers\Api\LinkController;
+use App\Http\Controllers\Api\OurStoryController;
 use App\Http\Controllers\Api\User\UserController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +32,8 @@ Route::pattern('role', '[0-9]+');
 
 Route::get('storefront/header-logos', [\App\Http\Controllers\Api\HeaderLogoController::class, 'show'])->middleware('throttle:120,1');
 Route::get('storefront/settings', [SettingsController::class, 'show'])->middleware('throttle:120,1');
+Route::get('storefront/links', [LinkController::class, 'storefront'])->middleware('throttle:120,1');
+Route::get('storefront/our-story', [OurStoryController::class, 'storefront'])->middleware('throttle:120,1');
 
 Route::get('storefront/reviews', [ProductReviewController::class, 'homepage'])->middleware('throttle:120,1');
 Route::get('storefront/categories', [StorefrontProductController::class, 'categories']);
@@ -45,6 +49,14 @@ Route::prefix('storefront')->middleware('throttle:120,1')->group(function () {
 });
 
 Route::prefix('admin')->middleware(['auth:api', 'active_account'])->group(function () {
+    Route::middleware('permission:storefront.manage')->group(function () {
+        Route::get('content/our-story', [OurStoryController::class, 'show']);
+        Route::put('content/our-story', [OurStoryController::class, 'update']);
+        Route::get('links', [LinkController::class, 'index']);
+        Route::post('links', [LinkController::class, 'store']);
+        Route::put('links/{link}', [LinkController::class, 'update']);
+        Route::delete('links/{link}', [LinkController::class, 'destroy']);
+    });
     Route::get('settings/delivery', [SettingsController::class, 'delivery'])->middleware('permission:delivery.manage');
     Route::put('settings/delivery', [SettingsController::class, 'updateDelivery'])->middleware('permission:delivery.manage');
     Route::put('settings/password', [SettingsController::class, 'password'])->middleware('throttle:5,1');
@@ -88,6 +100,7 @@ Route::prefix('admin')->middleware(['auth:api', 'active_account'])->group(functi
     Route::get('orders/variants', [ProductController::class, 'orderVariants'])->middleware('permission:orders.create,orders.update');
     Route::get('orders/{id}', [OrderController::class, 'order'])->middleware('permission:orders.view');
     Route::put('orders/{id}', [OrderController::class, 'update'])->middleware('permission:orders.update');
+    Route::delete('orders/{id}', [OrderController::class, 'destroy'])->middleware('permission:orders.delete');
     Route::patch('orders/{id}/status', [OrderController::class, 'status'])->middleware('permission:orders.update');
 
     Route::get('customers', [CustomerController::class, 'index'])->middleware('permission:customers.view');

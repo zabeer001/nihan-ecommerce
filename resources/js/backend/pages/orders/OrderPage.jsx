@@ -6,6 +6,7 @@ import { Field, input, request } from '../catalog/catalogUi';
 import OrderForm from '../catalog/components/OrderForm';
 import OrderProductPicker from '../catalog/components/OrderProductPicker';
 import OrderInvoice, { OrderItems } from '../catalog/components/OrderInvoice';
+import DeleteCatalogModal from '../catalog/components/DeleteCatalogModal';
 
 const emptyOrder = () => ({
     submission_key: crypto.randomUUID(), customer_name: '', phone: '', email: '', address: '', delivery: '0', items: [],
@@ -24,6 +25,7 @@ export default function OrderPage({ mode, orderId }) {
     const [newItems, setNewItems] = useState([]);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     const [created, setCreated] = useState(null);
     const queryKey = ['admin-order', orderId];
     const orderQuery = useQuery({
@@ -34,6 +36,7 @@ export default function OrderPage({ mode, orderId }) {
 
     useEffect(() => {
         setError('');
+        setDeleting(false);
     }, [mode, orderId]);
 
     useEffect(() => {
@@ -101,6 +104,8 @@ export default function OrderPage({ mode, orderId }) {
                 {mode !== 'create' && <>
                     {mode !== 'invoice' && <Link className="btn" href={`/dashboard/orders/${orderId}/invoice`}>View invoice</Link>}
                     {canUpdate && mode !== 'edit' && <Link className="btn" href={`/dashboard/orders/${orderId}/edit`}>Edit order</Link>}
+                    {detail && can('orders.delete') && <button type="button" className="btn btn-error btn-outline" disabled={busy}
+                        onClick={() => { setError(''); setDeleting(true); }}>Delete order</button>}
                 </>}
             </div>
         </div>
@@ -147,6 +152,13 @@ export default function OrderPage({ mode, orderId }) {
             </form>
         </div>}
         {detail && mode === 'invoice' && <OrderInvoice detail={detail} />}
+        {deleting && detail && can('orders.delete') && <DeleteCatalogModal item={detail.order} kind="order" busy={busy} error={error}
+            onClose={() => { if (!busy) setDeleting(false); }}
+            onConfirm={() => run(async () => {
+                await request(`orders/${orderId}`, { method: 'DELETE' });
+                queryClient.removeQueries({ queryKey });
+                router.visit('/dashboard/orders');
+            })} />}
         {busy && <p role="status" className="print:hidden">Saving / loading…</p>}
         {mode === 'invoice' && <style>{'@media print { body * { visibility:hidden; } #order-invoice, #order-invoice * { visibility:visible; } #order-invoice { position:absolute; left:0; top:0; width:100%; } #order-invoice .print\\:hidden { display:none; } }'}</style>}
     </section>;

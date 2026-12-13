@@ -23,6 +23,7 @@ const menuItems = [
     { label: 'Add product', href: '/dashboard/products/create', icon: PackageSearch, permissions: ['products.create'] },
     { label: 'Header logos', href: '/dashboard/header-logos', icon: Settings, permissions: ['homepage.manage'] },
     { label: 'Homepage', href: '/dashboard/homepage-content', icon: PanelsTopLeft, permissions: ['homepage.manage'] },
+    { label: 'Our Story', href: '/dashboard/our-story', icon: FileText, permissions: ['storefront.manage'] },
     { label: 'Inventory', href: '/dashboard/inventory', icon: WalletCards, permissions: ['inventory.view'] },
     { label: 'Orders', href: '/dashboard/orders', icon: Receipt, permissions: ['orders.view', 'orders.create'] },
     { label: 'Customers', href: '/dashboard/customers', icon: UsersRound, permissions: ['customers.view', 'customers.create'] },

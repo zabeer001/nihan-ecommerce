@@ -40,7 +40,7 @@ class OrderWorkflowService
         $source = $userId === null ? 'storefront' : 'staff';
         $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
         $replay = function (Order $existing) use ($source, $userId, $hash, $trackingHash): Order {
-            if ($existing->source !== $source || $existing->created_by !== $userId
+            if ($existing->trashed() || $existing->source !== $source || $existing->created_by !== $userId
                 || $existing->request_hash !== $hash || $existing->tracking_hash !== $trackingHash) {
                 throw ValidationException::withMessages(['submission_key' => 'This submission key was already used.']);
             }
@@ -54,7 +54,7 @@ class OrderWorkflowService
                     DB::table('users')->where('id', $userId)->lockForUpdate()->first();
                 }
 
-                $existing = Order::where('submission_key', $data['submission_key'])->first();
+                $existing = Order::withTrashed()->where('submission_key', $data['submission_key'])->first();
                 if ($existing) {
                     return $replay($existing);
                 }
@@ -125,17 +125,28 @@ class OrderWorkflowService
                 return $order;
             }, 3);
         } catch (UniqueConstraintViolationException $exception) {
-            $existing = Order::where('submission_key', $data['submission_key'])->first();
+            $existing = Order::withTrashed()->where('submission_key', $data['submission_key'])->first();
             if ($existing) {
                 return $replay($existing);
             }
 
-            if ($trackingHash !== null && Order::where('tracking_hash', $trackingHash)->exists()) {
+            if ($trackingHash !== null && Order::withTrashed()->where('tracking_hash', $trackingHash)->exists()) {
                 throw ValidationException::withMessages(['tracking_secret' => 'This tracking secret was already used.']);
             }
 
             throw $exception;
         }
+    }
+
+    public function delete(int $id, int $userId): void
+    {
+        DB::transaction(function () use ($id, $userId) {
+            $order = Order::whereKey($id)->lockForUpdate()->firstOrFail();
+            if (! in_array($order->status, ['Delivered', 'Cancelled'], true)) {
+                $this->status($id, 'Cancelled', $userId);
+            }
+            $order->delete();
+        }, 3);
     }
 
     public function status(int $id, string $status, int $userId): Order
