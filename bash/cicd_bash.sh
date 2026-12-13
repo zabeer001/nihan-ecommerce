@@ -114,7 +114,7 @@ if [[ "${MODE}" == "production" && ! -d "${VPS_PROJECT_DIR}" ]]; then
     VPS_APP_CONTAINER="${VPS_APP_CONTAINER:-$(read_env_value VPS_APP_CONTAINER)}"
     printf -v QUOTED_REMOTE_DIR '%q' "${VPS_PROJECT_DIR}"
     printf -v QUOTED_APP_CONTAINER '%q' "${VPS_APP_CONTAINER}"
-    REMOTE_COMMAND="cd ${QUOTED_REMOTE_DIR} && git restore --source=HEAD --staged --worktree -- public/build && git clean -fd -- public/build && git pull --ff-only origin main && VPS_PROJECT_DIR=${QUOTED_REMOTE_DIR} VPS_APP_CONTAINER=${QUOTED_APP_CONTAINER} bash -s -- production --already-pulled"
+    REMOTE_COMMAND="set -eu; cd ${QUOTED_REMOTE_DIR}; git fetch origin main; PREPARE_SCRIPT=\$(mktemp); trap 'rm -f \"\$PREPARE_SCRIPT\"' EXIT; git show FETCH_HEAD:bash/prepare-production-checkout.sh > \"\$PREPARE_SCRIPT\"; bash \"\$PREPARE_SCRIPT\"; VPS_PROJECT_DIR=${QUOTED_REMOTE_DIR} VPS_APP_CONTAINER=${QUOTED_APP_CONTAINER} bash -s -- production --already-pulled"
 
     echo "==> Connecting to the production server and starting deployment"
     exec "${SSH_COMMAND[@]}" "${SSH_TARGET}" "${REMOTE_COMMAND}" < "${SCRIPT_DIR}/cicd_bash.sh"
@@ -246,12 +246,8 @@ if [[ "${MODE}" == "local" ]]; then
 fi
 
 if [[ "${PULL_LATEST}" != "--already-pulled" ]]; then
-    step "Removing stale production frontend assets"
-    git restore --source=HEAD --staged --worktree -- public/build
-    git clean -fd -- public/build
-
-    step "Pulling main from origin"
-    git pull --ff-only origin main
+    step "Preserving server changes and updating from origin/main"
+    bash "${SCRIPT_DIR}/prepare-production-checkout.sh"
 fi
 
 APP_SERVICE="laravel.test2"

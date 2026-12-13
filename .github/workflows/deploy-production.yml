@@ -34,9 +34,13 @@ jobs:
             test -n "${VPS_PROJECT_DIR}"
             cd "${VPS_PROJECT_DIR}"
 
-            git restore --source=HEAD --staged --worktree -- public/build
-            git clean -fd -- public/build
-            git pull --ff-only origin main
+            # Load the updated preparation helper before pulling, including on
+            # servers whose old checkout does not contain the helper yet.
+            git fetch origin main
+            PREPARE_SCRIPT="$(mktemp)"
+            trap 'rm -f "$PREPARE_SCRIPT"' EXIT
+            git show FETCH_HEAD:bash/prepare-production-checkout.sh > "$PREPARE_SCRIPT"
+            bash "$PREPARE_SCRIPT"
 
             test -f bash/cicd_bash.sh
             chmod +x bash/cicd_bash.sh

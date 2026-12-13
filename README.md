@@ -262,6 +262,14 @@ Page content uses no database table. Until the first save, Laravel reads the exi
 
 Keep `storage/app/content/` writable by the Laravel process, preserve it across deployments, and include `our-story.json` in storage backups. The public API is `GET /api/storefront/our-story`; unpublished content returns 404. The Next.js storefront fetches fresh content on each request.
 
+## Production checkout updates
+
+CI/CD and `bash/cicd_bash.sh production` preserve uncommitted server source edits in a named Git stash before fast-forwarding to `origin/main`. Untracked files are included only if they conflict with the incoming checkout, such as a migration that is now tracked on GitHub. Ignored files such as `.env` and runtime storage, and unrelated untracked files, stay in place.
+
+The deployment log prints the backup stash commit. Inspect it with `git stash list` and `git stash show -p --include-untracked <stash-commit>`. Do not automatically pop the stash onto production: reconcile any required edits in the source repository. If the server has commits absent from GitHub, deployment stops without changing files.
+
+Verify this update behavior locally with `bash bash/tests/prepare-production-checkout-test.sh`; the test uses temporary Git repositories and does not contact the VPS or run application builds.
+
 ## Current scope
 
 Customer self-service accounts, online payments, automatic delivery integrations, returns/refunds, multi-warehouse inventory, serialized tracking, and tax/discount calculations are outside the current implementation.
