@@ -124,11 +124,36 @@ command -v docker >/dev/null 2>&1 || { echo "Docker is required." >&2; exit 1; }
 
 app() {
     if [[ "${MODE}" == "production" && "${1:-}" == "php" ]]; then
-        docker exec --user sail "${APP_CONTAINER}" "$@"
+        docker exec --user "${APP_RUNTIME_USER}" "${APP_CONTAINER}" "$@"
     else
         docker exec "${APP_CONTAINER}" "$@"
     fi
 }
+
+install_production_dependencies() (
+    if docker exec "${APP_CONTAINER}" sh -c 'command -v composer >/dev/null 2>&1'; then
+        docker exec --user "${APP_RUNTIME_USER}" "${APP_CONTAINER}" composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
+        return
+    fi
+
+    # Production PHP images need not include build tools. Run a verified PHAR
+    # with the existing container's PHP; no container recreation is needed.
+    local temp_dir composer_path expected actual
+    temp_dir="$(mktemp -d)"
+    composer_path="/tmp/nihan-deploy-composer-$$.phar"
+    trap 'docker exec --user root "$APP_CONTAINER" rm -f "$composer_path" >/dev/null 2>&1 || true; rm -rf "$temp_dir"' EXIT
+    curl --compressed -fsSL --retry 3 https://getcomposer.org/download/latest-2.x/composer.phar -o "${temp_dir}/composer.phar"
+    expected="$(curl -fsSL --retry 3 https://getcomposer.org/download/latest-2.x/composer.phar.sha256)"
+    actual="$(sha256sum "${temp_dir}/composer.phar")"
+    actual="${actual%% *}"
+    if [[ ! "${expected}" =~ ^[a-f0-9]{64}$ || "${actual}" != "${expected}" ]]; then
+        echo 'Composer checksum verification failed. Deployment stopped.' >&2
+        exit 1
+    fi
+    chmod 644 "${temp_dir}/composer.phar"
+    docker cp "${temp_dir}/composer.phar" "${APP_CONTAINER}:${composer_path}"
+    docker exec --user "${APP_RUNTIME_USER}" "${APP_CONTAINER}" php "${composer_path}" install --no-interaction --prefer-dist --optimize-autoloader --no-dev
+)
 
 require_running_container() {
     if [[ -z "${APP_CONTAINER}" ]]; then
@@ -255,6 +280,13 @@ APP_CONTAINER="${VPS_APP_CONTAINER:-$(read_env_value VPS_APP_CONTAINER)}"
 APP_CONTAINER="${APP_CONTAINER:-$(docker compose -f docker-compose.prod.yml ps -q "${APP_SERVICE}")}"
 require_running_container
 
+APP_RUNTIME_USER="$(docker exec "${APP_CONTAINER}" sh -ec '
+    if id sail >/dev/null 2>&1; then id -u sail; else id -u www-data; fi
+')"
+APP_RUNTIME_GROUP="$(docker exec "${APP_CONTAINER}" sh -ec '
+    if id sail >/dev/null 2>&1; then id -g sail; else id -g www-data; fi
+')"
+
 step "Starting production database"
 start_production_database
 ensure_production_database_network
@@ -272,15 +304,21 @@ if [[ -z "${PRODUCTION_APP_KEY}" ]]; then
     exit 1
 fi
 
-step "Installing production PHP dependencies"
-app composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
-
 step "Ensuring Laravel storage and cache permissions"
 docker exec --user root "${APP_CONTAINER}" sh -ec '
-    chown -R sail:sail storage bootstrap/cache
+    chown -R "$1:$2" storage bootstrap/cache
     find storage bootstrap/cache -type d -exec chmod 2775 {} +
     find storage bootstrap/cache -type f -exec chmod 664 {} +
-'
+' -- "${APP_RUNTIME_USER}" "${APP_RUNTIME_GROUP}"
+
+# Composer updates vendor and invokes Laravel scripts as the application user.
+docker exec --user root "${APP_CONTAINER}" sh -ec '
+    mkdir -p vendor
+    chown -R "$1:$2" vendor
+' -- "${APP_RUNTIME_USER}" "${APP_RUNTIME_GROUP}"
+
+step "Installing production PHP dependencies"
+install_production_dependencies
 
 step "Running outstanding production migrations"
 app php artisan migrate --force
