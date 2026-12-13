@@ -130,31 +130,6 @@ app() {
     fi
 }
 
-install_production_dependencies() (
-    if docker exec "${APP_CONTAINER}" sh -c 'command -v composer >/dev/null 2>&1'; then
-        docker exec --user "${APP_RUNTIME_USER}" "${APP_CONTAINER}" composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev
-        return
-    fi
-
-    # Production PHP images need not include build tools. Run a verified PHAR
-    # with the existing container's PHP; no container recreation is needed.
-    local temp_dir composer_path expected actual
-    temp_dir="$(mktemp -d)"
-    composer_path="/tmp/nihan-deploy-composer-$$.phar"
-    trap 'docker exec --user root "$APP_CONTAINER" rm -f "$composer_path" >/dev/null 2>&1 || true; rm -rf "$temp_dir"' EXIT
-    curl --compressed -fsSL --retry 3 https://getcomposer.org/download/latest-2.x/composer.phar -o "${temp_dir}/composer.phar"
-    expected="$(curl -fsSL --retry 3 https://getcomposer.org/download/latest-2.x/composer.phar.sha256)"
-    actual="$(sha256sum "${temp_dir}/composer.phar")"
-    actual="${actual%% *}"
-    if [[ ! "${expected}" =~ ^[a-f0-9]{64}$ || "${actual}" != "${expected}" ]]; then
-        echo 'Composer checksum verification failed. Deployment stopped.' >&2
-        exit 1
-    fi
-    chmod 644 "${temp_dir}/composer.phar"
-    docker cp "${temp_dir}/composer.phar" "${APP_CONTAINER}:${composer_path}"
-    docker exec --user "${APP_RUNTIME_USER}" "${APP_CONTAINER}" php "${composer_path}" install --no-interaction --prefer-dist --optimize-autoloader --no-dev
-)
-
 require_running_container() {
     if [[ -z "${APP_CONTAINER}" ]]; then
         echo "No Laravel container found for Compose service ${APP_SERVICE}. Start the app service first." >&2
@@ -164,65 +139,6 @@ require_running_container() {
         echo "The Docker container ${APP_CONTAINER} is not running." >&2
         exit 1
     fi
-}
-
-start_production_database() {
-    local compose_file="${PROJECT_DIR}/docker-compose.prod.yml"
-    local mysql_container_id=""
-    local mysql_status=""
-
-    if [[ ! -f "${compose_file}" ]]; then
-        echo "Missing ${compose_file}." >&2
-        exit 1
-    fi
-
-    docker compose -f "${compose_file}" up -d mysql
-    mysql_container_id="$(docker compose -f "${compose_file}" ps -q mysql)"
-
-    if [[ -z "${mysql_container_id}" ]]; then
-        echo "The production MySQL container could not be created or started." >&2
-        exit 1
-    fi
-
-    for _ in {1..30}; do
-        mysql_status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else if .State.Running}}running{{else}}stopped{{end}}' "${mysql_container_id}" 2>/dev/null || true)"
-        if [[ "${mysql_status}" == "healthy" || "${mysql_status}" == "running" ]]; then
-            return 0
-        fi
-        if [[ "${mysql_status}" == "stopped" ]]; then
-            break
-        fi
-        sleep 2
-    done
-
-    echo "MySQL did not become healthy (status: ${mysql_status:-unknown})." >&2
-    docker logs --tail 80 "${mysql_container_id}" >&2 || true
-    exit 1
-}
-
-ensure_production_database_network() {
-    local mysql_container_id
-    local network
-    local app_network
-    mysql_container_id="$(docker compose -f "${PROJECT_DIR}/docker-compose.prod.yml" ps -q mysql)"
-
-    # VPS_APP_CONTAINER may name an existing web container outside this Compose
-    # project. Attach it to MySQL's Compose network without recreating it.
-    while IFS= read -r network; do
-        [[ -n "${network}" ]] || continue
-        if [[ "$(docker network inspect -f '{{index .Labels "com.docker.compose.network"}}' "${network}")" != "sail" ]]; then
-            continue
-        fi
-        app_network="$(docker inspect -f "{{with index .NetworkSettings.Networks \"${network}\"}}{{.NetworkID}}{{end}}" "${APP_CONTAINER}")"
-        if [[ -z "${app_network}" ]]; then
-            step "Connecting Laravel to the production database network (${network})"
-            docker network connect "${network}" "${APP_CONTAINER}"
-        fi
-        return 0
-    done < <(docker inspect -f '{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}' "${mysql_container_id}")
-
-    echo "Could not find the production MySQL Compose sail network." >&2
-    return 1
 }
 
 step() {
@@ -283,47 +199,7 @@ require_running_container
 APP_RUNTIME_USER="$(docker exec "${APP_CONTAINER}" sh -ec '
     if id sail >/dev/null 2>&1; then id -u sail; else id -u www-data; fi
 ')"
-APP_RUNTIME_GROUP="$(docker exec "${APP_CONTAINER}" sh -ec '
-    if id sail >/dev/null 2>&1; then id -g sail; else id -g www-data; fi
-')"
-
-step "Starting production database"
-start_production_database
-ensure_production_database_network
-
-if ! app getent hosts mysql >/dev/null 2>&1; then
-    echo "The Laravel container cannot resolve the MySQL service hostname." >&2
-    echo "Ensure Laravel and MySQL are attached to the same Docker Compose network." >&2
-    exit 1
-fi
-
-PRODUCTION_APP_KEY="$(read_env_value APP_KEY)"
-if [[ -z "${PRODUCTION_APP_KEY}" ]]; then
-    echo "APP_KEY is missing from ${PROJECT_DIR}/.env. Deployment stopped before clearing caches." >&2
-    echo "Configure a persistent production APP_KEY, then run the deployment again." >&2
-    exit 1
-fi
-
-step "Ensuring Laravel storage and cache permissions"
-docker exec --user root "${APP_CONTAINER}" sh -ec '
-    chown -R "$1:$2" storage bootstrap/cache
-    find storage bootstrap/cache -type d -exec chmod 2775 {} +
-    find storage bootstrap/cache -type f -exec chmod 664 {} +
-' -- "${APP_RUNTIME_USER}" "${APP_RUNTIME_GROUP}"
-
-# Composer updates vendor and invokes Laravel scripts as the application user.
-docker exec --user root "${APP_CONTAINER}" sh -ec '
-    mkdir -p vendor
-    chown -R "$1:$2" vendor
-' -- "${APP_RUNTIME_USER}" "${APP_RUNTIME_GROUP}"
-
-step "Installing production PHP dependencies"
-install_production_dependencies
-
 step "Running outstanding production migrations"
 app php artisan migrate --force
-
-step "Rebuilding Laravel caches"
-app php artisan optimize
 
 step "Deployment completed successfully (${MODE})"
