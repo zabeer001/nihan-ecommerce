@@ -9,8 +9,8 @@ set -Eeuo pipefail
 #   ./bash/cicd_bash.sh local "commit message"
 #   ./bash/cicd_bash.sh production
 #
-# Production deployments preserve the existing database and run only
-# outstanding migrations.
+# Production deployments build frontend assets, preserve the existing
+# database, and run only outstanding migrations.
 
 MODE="${1:-local}"
 MODE_ARGUMENT="${2:-}"
@@ -199,6 +199,21 @@ require_running_container
 APP_RUNTIME_USER="$(docker exec "${APP_CONTAINER}" sh -ec '
     if id sail >/dev/null 2>&1; then id -u sail; else id -u www-data; fi
 ')"
+
+step "Installing frontend dependencies and building production assets"
+if command -v npm >/dev/null 2>&1; then
+    # Production PHP images may omit Node. Build in the bind-mounted checkout
+    # using the VPS Node installation without recreating the PHP container.
+    npm ci --include=dev --no-audit --no-fund
+    npm run build
+elif docker exec "${APP_CONTAINER}" sh -c 'command -v npm >/dev/null 2>&1'; then
+    app npm ci --include=dev --no-audit --no-fund
+    app npm run build
+else
+    echo 'Node/npm is required on the VPS or in the existing app container to build frontend assets.' >&2
+    exit 1
+fi
+
 step "Running outstanding production migrations"
 app php artisan migrate --force
 
