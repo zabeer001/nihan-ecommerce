@@ -26,7 +26,14 @@ class OrderWorkflowService
 
     public static function allowedStatuses(string $status): array
     {
-        return isset(self::NEXT_STATUSES[$status]) ? [self::NEXT_STATUSES[$status], 'Cancelled'] : [];
+        if (! isset(self::NEXT_STATUSES[$status])) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            [self::NEXT_STATUSES[$status], 'Shipped', 'Delivered', 'Cancelled'],
+            fn (string $next) => $next !== $status,
+        )));
     }
 
     public function __construct(
@@ -156,8 +163,7 @@ class OrderWorkflowService
             if ($order->status === $status) {
                 return $order;
             }
-            $nextStatuses = self::NEXT_STATUSES;
-            if (in_array($order->status, ['Delivered', 'Cancelled']) || ($status !== 'Cancelled' && ($nextStatuses[$order->status] ?? null) !== $status)) {
+            if (! in_array($status, self::allowedStatuses($order->status), true)) {
                 throw ValidationException::withMessages(['status' => 'Invalid status transition.']);
             }
             if ($status === 'Cancelled') {

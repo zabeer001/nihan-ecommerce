@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePermissions } from '../../layouts/PermissionsContext';
 import { request, money, input } from './catalogUi';
 import DeleteCatalogModal from './components/DeleteCatalogModal';
+import OrderStatusModal from './components/OrderStatusModal';
 import CategoryModal from './components/CategoryModal';
 import { Link } from '@inertiajs/react';
 import StockAdjustmentForm from './components/StockAdjustmentForm';
@@ -26,6 +27,7 @@ export default function ManagementPage({
     [history, setHistory] = useState(null);
   const [notice, setNotice] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [statusTarget, setStatusTarget] = useState(null);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const canView = can(section + '.view');
@@ -53,6 +55,7 @@ export default function ManagementPage({
   useEffect(() => {
     setPage(1);
     setDeleteTarget(null);
+    setStatusTarget(null);
     setForm(null);
     setHistory(null);
     setVariant(null);
@@ -93,7 +96,7 @@ export default function ManagementPage({
       }}>Add {section === 'categories' ? 'category' : 'product'}</button>}
       {canCreate && section === 'orders' && <Link className="btn btn-primary" href="/dashboard/orders/create">Create COD order</Link>}
     </div>
-    {error && !form && <div role="alert" className="alert alert-error print:hidden">{error}</div>}
+    {error && !form && !statusTarget && <div role="alert" className="alert alert-error print:hidden">{error}</div>}
     {notice && <p role="status" className="alert alert-success">{notice}</p>}
     <fieldset disabled={busy} className="space-y-5">
  {form && section === 'categories' && (form.id ? canUpdate : canCreate) && <CategoryModal form={form} save={save} change={change} setForm={setForm} busy={busy} error={error} />}
@@ -150,14 +153,11 @@ export default function ManagementPage({
                 {section === 'inventory' && <td>{row.name || '—'}</td>}
                 {section === 'orders' && <><td>{row.source === 'storefront' ? 'Storefront' : 'Staff'}</td>
                   <td>{canUpdate ? <select className="select select-bordered select-sm" aria-label={`Status for order #${row.id}`}
-                    value={row.status} disabled={!row.allowed_statuses?.length} onChange={event => {
+                    value={statusTarget?.id === row.id ? statusTarget.status : row.status} disabled={!row.allowed_statuses?.length} onChange={event => {
                       const status = event.target.value;
-                      run(async () => {
-                        try { await request(`orders/${row.id}/status`, { method: 'PATCH', body: { status } }); }
-                        catch (failure) { await load(); throw failure; }
-                        await load();
-                        setNotice(`Order #${row.id} status updated.`);
-                      });
+                      if (status === row.status) return;
+                      setError('');
+                      setStatusTarget({ id: row.id, previousStatus: row.status, status });
                     }}>
                     <option value={row.status}>{row.status}</option>
                     {row.allowed_statuses?.map(status => <option key={status}>{status}</option>)}
@@ -205,6 +205,15 @@ export default function ManagementPage({
  {canView && history && <StockHistory history={history} run={run} setHistory={setHistory} />}
  
  </fieldset>
+    {statusTarget && section === 'orders' && canUpdate && <OrderStatusModal
+      order={statusTarget} busy={busy} error={error}
+      onClose={() => { if (!busy) { setStatusTarget(null); setError(''); } }}
+      onSave={() => run(async () => {
+        await request(`orders/${statusTarget.id}/status`, { method: 'PATCH', body: { status: statusTarget.status } });
+        setStatusTarget(null);
+        setNotice(`Order #${statusTarget.id} status updated to ${statusTarget.status}.`);
+        await load();
+      })} />}
     {deleteTarget && ['categories', 'products', 'orders'].includes(section) && canDelete && <DeleteCatalogModal
       item={deleteTarget} kind={section === 'orders' ? 'order' : section === 'products' ? 'product' : 'category'} busy={busy} error={error}
       onClose={() => { if (!busy) setDeleteTarget(null); }}

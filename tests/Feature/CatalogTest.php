@@ -56,7 +56,7 @@ it('deducts once, snapshots prices and restores only once', function () {
     $this->assertDatabaseHas('orders', ['total_cents' => 30690]);
     $v->update(['price_cents' => 1]);
     $this->assertDatabaseHas('order_items', ['price_cents' => 12345, 'sku' => 'SHIRT-M']);
-    $this->patchJson("/api/admin/orders/$id/status", ['status' => 'Delivered'])->assertUnprocessable();
+    $this->patchJson("/api/admin/orders/$id/status", ['status' => 'Processing'])->assertUnprocessable();
     $this->patchJson("/api/admin/orders/$id/status", ['status' => 'Cancelled'])->assertSuccessful();
     $this->patchJson("/api/admin/orders/$id/status", ['status' => 'Cancelled'])->assertSuccessful();
     expect($v->fresh()->stock)->toBe(5);

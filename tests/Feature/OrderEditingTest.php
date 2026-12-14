@@ -63,7 +63,7 @@ it('syncs order contact edits to its customer without changing another order, st
         ->and(DB::table('order_status_events')->where('order_id', $this->order->id)->get()->toArray())->toEqual($history);
     $this->getJson('/api/admin/orders/'.$this->order->id)->assertOk()
         ->assertJsonPath('order.address', $this->contact['address'])->assertJsonPath('editable', true)
-        ->assertJsonPath('allowed_statuses', ['Confirmed', 'Cancelled']);
+        ->assertJsonPath('allowed_statuses', ['Confirmed', 'Shipped', 'Delivered', 'Cancelled']);
 });
 
 it('allows customer and address corrections at every status without changing that status', function (string $status) {
@@ -106,9 +106,9 @@ it('requires update permission and returns not found for a missing order', funct
 
 it('preserves status transitions, history and exactly-once cancellation stock restoration', function () {
     $id = $this->order->id;
-    $this->patchJson('/api/admin/orders/'.$id.'/status', ['status' => 'Delivered'])->assertUnprocessable();
+    $this->patchJson('/api/admin/orders/'.$id.'/status', ['status' => 'Processing'])->assertUnprocessable();
     $this->patchJson('/api/admin/orders/'.$id.'/status', ['status' => 'Confirmed'])->assertOk();
-    $this->getJson('/api/admin/orders/'.$id)->assertJsonPath('allowed_statuses', ['Processing', 'Cancelled']);
+    $this->getJson('/api/admin/orders/'.$id)->assertJsonPath('allowed_statuses', ['Processing', 'Shipped', 'Delivered', 'Cancelled']);
     $this->patchJson('/api/admin/orders/'.$id.'/status', ['status' => 'Cancelled'])->assertOk();
     $this->patchJson('/api/admin/orders/'.$id.'/status', ['status' => 'Cancelled'])->assertOk();
     $this->getJson('/api/admin/orders/'.$id)->assertJsonPath('allowed_statuses', [])->assertJsonCount(3, 'history');
@@ -147,7 +147,7 @@ it('redirects old status page links to the orders list', function () {
 });
 
 it('includes allowed status dropdown options in the orders list', function () {
-    $this->getJson('/api/admin/orders')->assertOk()->assertJsonPath('data.0.allowed_statuses', ['Confirmed', 'Cancelled']);
+    $this->getJson('/api/admin/orders')->assertOk()->assertJsonPath('data.0.allowed_statuses', ['Confirmed', 'Shipped', 'Delivered', 'Cancelled']);
     $this->order->update(['status' => 'Cancelled']);
     $this->getJson('/api/admin/orders')->assertJsonPath('data.0.allowed_statuses', []);
 });
@@ -350,3 +350,22 @@ it('blocks product additions if the order ships while the editor is open', funct
     ])->assertUnprocessable()->assertJsonValidationErrors('new_items');
     expect($new->fresh()->stock)->toBe(5)->and($this->order->fresh()->status)->toBe('Shipped');
 });
+
+
+it('allows shipping or delivering an active order directly and updates dashboard sales once', function (string $status) {
+    $id = $this->order->id;
+    $stock = $this->variant->fresh()->stock;
+    $this->patchJson('/api/admin/orders/'.$id.'/status', ['status' => $status])
+        ->assertOk()->assertJsonPath('status', $status);
+    $this->patchJson('/api/admin/orders/'.$id.'/status', ['status' => $status])->assertOk();
+
+    expect($this->variant->fresh()->stock)->toBe($stock)
+        ->and(DB::table('order_status_events')->where('order_id', $id)->where('status', $status)->count())->toBe(1);
+    $this->getJson('/api/admin/summary')->assertOk()
+        ->assertJsonPath('delivered_sales_cents', $status === 'Delivered' ? 38000 : 0);
+
+    $this->getJson('/api/admin/orders')->assertJsonPath(
+        'data.0.allowed_statuses', $status === 'Delivered' ? [] : ['Delivered', 'Cancelled'],
+    );
+    $this->patchJson('/api/admin/orders/'.$id.'/status', ['status' => 'Pending'])->assertUnprocessable();
+})->with(['Shipped', 'Delivered']);
